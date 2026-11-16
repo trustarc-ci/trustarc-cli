@@ -10,7 +10,9 @@ A command-line installer for integrating the TrustArc Mobile Consent SDK into yo
   - Android: Gradle with version catalog support
   - React Native: Expo & Bare Metal with auto-linking
 - **Sample Implementation**: Automatic boilerplate code generation
-- **TrustArc Web (v2) samples**: Download `TrustArcWeb` (v2) demo apps for Android, iOS, React Native (Expo & Bare Metal), and Flutter from the **Download sample application** menu
+- **v1 vs v2 generation picker**: The **Download sample application** menu first asks which SDK generation you want — **v1 (`TrustArc`, native)** or **v2 (`TrustArcWeb`, WebView/notice-js)** — then lists that generation's platforms
+- **Download all apps**: Grab every sample in one step — **All v1 platforms**, **All v2 platforms**, or **ALL apps (v1 + v2)**. The repo archive is fetched once and each platform resolves its own latest version in the chosen stream (v1 apps prompt for a website; v2 apps skip it)
+- **TrustArc Web (v2) samples**: `TrustArcWeb` (v2) demo apps for Android, iOS, React Native (Expo & Bare Metal), and Flutter
 - **Demo App Downloads**: Pull full sample projects from the private `trustarc/ccm-mobile-consent-test-apps` repository (`release` by default on a plain `install.sh` run, or a ref explicitly selected via `APP_VERSION`, `TRUSTARC_REF`, or `REPO_REF`)
 - **Platform Detection**: Auto-detects your project configuration
 - **Git-Safe**: Validates git status before making changes

@@ -343,6 +343,23 @@ select_sample_sdk_stream() {
         done
     fi
 
+    apply_sample_sdk_version "$platform" "$stream" "$selected_version"
+
+    print_success "Selected $stream_label SDK version: $selected_version"
+}
+
+# Wire the per-platform SDK env vars (module/version/env) for a resolved stream + version.
+# Extracted from select_sample_sdk_stream so the batch "download all" flow can reuse it without
+# the interactive version picker. Sets SAMPLE_SDK_STREAM / SAMPLE_SDK_VERSION plus the
+# platform-family-specific globals that update_config_files consumes.
+apply_sample_sdk_version() {
+    local platform=$1
+    local stream=$2
+    local selected_version=$3
+    local env=""
+    local artifact=""
+    local package_name=""
+
     env=$(sample_stream_to_env "$stream")
     SAMPLE_SDK_STREAM="$stream"
     SAMPLE_SDK_VERSION="$selected_version"
@@ -378,8 +395,68 @@ select_sample_sdk_stream() {
             save_config "FLUTTER_SAMPLE_SDK_VERSION" "$selected_version"
             ;;
     esac
+}
 
-    print_success "Selected $stream_label SDK version: $selected_version"
+# Stream-only picker (channel, no specific version). Used by the batch "download all" flow, which
+# resolves each platform's own latest version within the chosen channel. Sets PICKED_STREAM.
+pick_sdk_stream() {
+    local default_stream="${SDK_STREAM:-current}"
+    local default_choice="1"
+    local stream_choice=""
+    local stream=""
+
+    case "$default_stream" in
+        current) default_choice="1" ;;
+        stable) default_choice="2" ;;
+        stage) default_choice="3" ;;
+        qa) default_choice="4" ;;
+        dev) default_choice="5" ;;
+    esac
+
+    echo ""
+    echo "Select SDK stream (applied to every app):"
+    echo ""
+    printf "  ${BOLD}1${NC}) Current\n"
+    printf "  ${BOLD}2${NC}) Stable\n"
+    printf "  ${BOLD}3${NC}) Stage\n"
+    printf "  ${BOLD}4${NC}) QA\n"
+    printf "  ${BOLD}5${NC}) Dev\n"
+    printf "  ${BOLD}6${NC}) Back\n"
+    echo ""
+    read -p "Enter your choice (1-6, default: $default_choice): " stream_choice
+    stream_choice=${stream_choice:-$default_choice}
+
+    case "$stream_choice" in
+        1) stream="current" ;;
+        2) stream="stable" ;;
+        3) stream="stage" ;;
+        4) stream="qa" ;;
+        5) stream="dev" ;;
+        6) return 1 ;;
+        *) print_error "Invalid SDK stream"; pick_sdk_stream; return $? ;;
+    esac
+
+    save_config "SDK_STREAM" "$stream"
+    SDK_STREAM="$stream"
+    PICKED_STREAM="$stream"
+    return 0
+}
+
+# Map a platform key to its folder under the sample repo's platforms/ directory.
+platform_to_dir() {
+    case "$1" in
+        ios) echo "ios" ;;
+        ios-spm) echo "ios-spm" ;;
+        android) echo "android" ;;
+        react-native) echo "react" ;;
+        react-native-baremetal) echo "react-baremetal" ;;
+        flutter) echo "flutter" ;;
+        android-v2) echo "v2/android" ;;
+        ios-v2) echo "v2/ios" ;;
+        react-native-v2) echo "v2/react" ;;
+        react-native-baremetal-v2) echo "v2/react-baremetal" ;;
+        flutter-v2) echo "v2/flutter" ;;
+    esac
 }
 
 detect_android_sdk() {
@@ -947,18 +1024,31 @@ update_config_files() {
                 print_warning "Flutter v2 lib/main.dart not found; skipped default domain override"
             fi
 
-            # The v2 wrapper (TrustArcWeb) is a git dependency on ccm-flutter-mobile-consent-sdk;
-            # the native SDK is bundled by the wrapper. Patch the pubspec git ref to the selected
-            # version (product repos share the 2610.x tag scheme), keeping the committed ref otherwise.
+            # The v2 TrustArcWeb wrapper now lives under flutter/ in the trustarc-mobile-consent
+            # repo (the same repo the version tags are fetched from). Rewrite the whole git
+            # dependency — url, path AND ref — so a downloaded sample resolves regardless of what
+            # was committed in pubspec.yaml. Overriding only the ref left the url/path pointing at
+            # the old ccm-flutter-mobile-consent-sdk repo, so pub get failed with "could not find
+            # git ref". Auth for the private repo comes from ~/.netrc (no token baked into pubspec).
             local v2_flutter_pubspec="$app_dir/pubspec.yaml"
-            if [ -f "$v2_flutter_pubspec" ] && [ -n "$TRUSTARC_TOKEN" ]; then
-                sed -i.bak "s|YOUR_TRUSTARC_TOKEN|$escaped_token|g" "$v2_flutter_pubspec"
+            if [ -f "$v2_flutter_pubspec" ]; then
+                # Scope the url/path rewrite to the SDK dependency block only.
+                sed -i.bak "/flutter_trustarc_mobile_consent_sdk:/,/path:/ {
+                    s|url:.*|url: https://github.com/trustarc/trustarc-mobile-consent.git|
+                    s|path:.*|path: flutter|
+                }" "$v2_flutter_pubspec"
                 rm -f "${v2_flutter_pubspec}.bak"
+                # Back-compat: swap any lingering token placeholder if present.
+                if [ -n "$TRUSTARC_TOKEN" ]; then
+                    sed -i.bak "s|YOUR_TRUSTARC_TOKEN|$escaped_token|g" "$v2_flutter_pubspec"
+                    rm -f "${v2_flutter_pubspec}.bak"
+                fi
+                print_success "Pointed Flutter v2 wrapper at trustarc-mobile-consent (path: flutter)"
             fi
             if [ -n "$flutter_sdk_ver" ] && [ -f "$v2_flutter_pubspec" ]; then
                 local escaped_v2_flutter_ver
                 escaped_v2_flutter_ver=$(sed_escape_replacement "$flutter_sdk_ver")
-                sed -i.bak "s|^[[:space:]]*ref:[[:space:]].*|      ref: $escaped_v2_flutter_ver|g" "$v2_flutter_pubspec"
+                sed -i.bak "/flutter_trustarc_mobile_consent_sdk:/,/path:/ s|^[[:space:]]*ref:[[:space:]].*|      ref: $escaped_v2_flutter_ver|" "$v2_flutter_pubspec"
                 rm -f "${v2_flutter_pubspec}.bak"
                 print_success "Updated Flutter v2 wrapper ref: $flutter_sdk_ver"
             fi
@@ -1190,4 +1280,181 @@ download_sample_app() {
     # Clean up
     rm -rf "$temp_dir" "$temp_zip"
     print_info "Cleaned up temporary files"
+}
+
+# ============================================================================================
+# Batch "download all" support
+#
+# Fetches the sample-apps repo archive ONCE, then extracts each requested platform folder,
+# resolving each platform's own latest version within the chosen stream. Avoids re-downloading
+# the full repo zip per app (which the single-platform path would otherwise do).
+# ============================================================================================
+
+# Download + inspect the sample repo archive a single time.
+# Sets: SAMPLE_ARCHIVE_ZIP, SAMPLE_ARCHIVE_ROOT, SAMPLE_ARCHIVE_SOURCE, SAMPLE_ARCHIVE_REF(_KIND).
+ensure_sample_archive() {
+    local token="$TRUSTARC_TOKEN"
+    local selected_ref="$SAMPLE_REPO_BRANCH"
+    local selected_ref_kind=""
+    local temp_zip="trustarc-sample-archive-$$.zip"
+    local download_status=0
+    local repo_root=""
+
+    if [ -z "$token" ]; then
+        print_error "GitHub token required to download sample applications."
+        return 1
+    fi
+
+    print_info "Downloading sample applications archive from GitHub..."
+    selected_ref_kind=$(download_archive_for_ref "$selected_ref" "$token" "$temp_zip")
+    download_status=$?
+
+    if [ "$download_status" -eq 2 ]; then
+        rm -f "$temp_zip"
+        return 1
+    fi
+
+    if [ "$download_status" -ne 0 ] && [ "$selected_ref" != "release" ]; then
+        print_warning "Ref '${selected_ref}' was not found as a branch, tag, or commit in ${SAMPLE_REPO_NAME}. Falling back to 'release'."
+        selected_ref="release"
+        selected_ref_kind=$(download_archive_for_ref "$selected_ref" "$token" "$temp_zip")
+        download_status=$?
+    fi
+
+    if [ "$download_status" -ne 0 ]; then
+        print_error "Failed to download from GitHub"
+        rm -f "$temp_zip"
+        return 1
+    fi
+
+    repo_root=$(unzip -Z -1 "$temp_zip" 2>/dev/null | head -1 | cut -d/ -f1)
+    if [ -z "$repo_root" ]; then
+        print_error "Failed to inspect downloaded archive"
+        rm -f "$temp_zip"
+        return 1
+    fi
+
+    SAMPLE_ARCHIVE_ZIP="$temp_zip"
+    SAMPLE_ARCHIVE_ROOT="$repo_root"
+    SAMPLE_ARCHIVE_SOURCE=$(sample_repo_source_url "$selected_ref" "$selected_ref_kind")
+    SAMPLE_ARCHIVE_REF="$selected_ref"
+    SAMPLE_ARCHIVE_REF_KIND="$selected_ref_kind"
+    print_success "Downloaded repository archive ($selected_ref / $selected_ref_kind)"
+    return 0
+}
+
+# Extract one platform from the already-downloaded SAMPLE_ARCHIVE_ZIP and configure it.
+# Always replaces any existing extraction (batch mode is non-interactive).
+extract_platform_from_archive() {
+    local platform=$1
+    local platform_dir=$2
+    local domain=$3
+    local website=$4
+    local sdk_version=$5
+    local temp_zip="$SAMPLE_ARCHIVE_ZIP"
+    local repo_root="$SAMPLE_ARCHIVE_ROOT"
+    local temp_dir="trustarc-extract-${platform}-$$"
+    local extract_dir="trustarc-sample-${platform}"
+
+    if [ -z "$temp_zip" ] || [ ! -f "$temp_zip" ]; then
+        print_error "No sample archive available (call ensure_sample_archive first)."
+        return 1
+    fi
+
+    mkdir -p "$temp_dir"
+    if unzip -q "$temp_zip" "${repo_root}/platforms/${platform_dir}/*" -d "$temp_dir" 2>/dev/null \
+        && [ -d "$temp_dir/${repo_root}/platforms/${platform_dir}" ]; then
+        rm -rf "$extract_dir"
+        mv "$temp_dir/${repo_root}/platforms/${platform_dir}" "$extract_dir"
+        print_success "Extracted $platform -> $extract_dir/"
+        update_config_files "$platform" "$extract_dir" "$domain" "$website" "$sdk_version"
+        rm -rf "$temp_dir"
+        return 0
+    fi
+
+    print_error "Platform '$platform' not found in archive (platforms/${platform_dir})"
+    rm -rf "$temp_dir"
+    return 1
+}
+
+# Download every sample app for a scope: "v1", "v2", or "all".
+# Resolves each platform's latest version in $stream; v1 apps get $website, v2 apps skip it.
+download_all_samples() {
+    local scope=$1
+    local domain=$2
+    local website=$3
+    local stream=$4
+    local token="$TRUSTARC_TOKEN"
+
+    if [ -z "$token" ]; then
+        print_error "GitHub token required to download sample applications."
+        return 1
+    fi
+
+    # One canonical app per platform (iOS = CocoaPods; SPM is a single-platform-only choice).
+    local v1_platforms=(ios android react-native react-native-baremetal flutter)
+    local v2_platforms=(android-v2 ios-v2 react-native-v2 react-native-baremetal-v2 flutter-v2)
+    local platforms=()
+    case "$scope" in
+        v1)  platforms=("${v1_platforms[@]}") ;;
+        v2)  platforms=("${v2_platforms[@]}") ;;
+        all) platforms=("${v1_platforms[@]}" "${v2_platforms[@]}") ;;
+        *)   print_error "Unknown scope: $scope"; return 1 ;;
+    esac
+
+    echo ""
+    print_info "Batch download: ${scope} (${#platforms[@]} apps · stream: ${stream})"
+
+    if ! ensure_sample_archive; then
+        return 1
+    fi
+
+    local succeeded=()
+    local failed=()
+    local p pdir latest p_website
+
+    for p in "${platforms[@]}"; do
+        echo ""
+        print_step "Downloading ${p}..."
+
+        latest=$(list_sample_sdk_versions "$p" "$stream" 2>/dev/null | head -1)
+        if [ -z "$latest" ]; then
+            print_warning "No '${stream}' version available for ${p}; skipping."
+            failed+=("$p")
+            continue
+        fi
+
+        apply_sample_sdk_version "$p" "$stream" "$latest"
+
+        # v2 apps have no testWebsiteUrl; only v1 apps consume the website.
+        p_website="$website"
+        case "$p" in
+            *-v2) p_website="" ;;
+        esac
+
+        pdir=$(platform_to_dir "$p")
+        if extract_platform_from_archive "$p" "$pdir" "$domain" "$p_website" "$SAMPLE_SDK_VERSION"; then
+            succeeded+=("$p (${latest})")
+        else
+            failed+=("$p")
+        fi
+    done
+
+    rm -f "$SAMPLE_ARCHIVE_ZIP"
+    SAMPLE_ARCHIVE_ZIP=""
+
+    echo ""
+    print_divider
+    print_info "Batch download summary (${scope}):"
+    if [ ${#succeeded[@]} -gt 0 ]; then
+        print_success "Downloaded ${#succeeded[@]}:"
+        for p in "${succeeded[@]}"; do print_substep "$p"; done
+    fi
+    if [ ${#failed[@]} -gt 0 ]; then
+        print_warning "Skipped/failed ${#failed[@]}:"
+        for p in "${failed[@]}"; do print_substep "$p"; done
+    fi
+    print_divider
+
+    [ ${#failed[@]} -eq 0 ]
 }

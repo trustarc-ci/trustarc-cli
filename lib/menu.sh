@@ -328,72 +328,91 @@ integrate_sdk() {
     fi
 }
 
-# Download sample application menu
+# Download sample application menu — Step 1: choose SDK generation (v1 / v2 / all)
 download_sample_menu() {
     # Refresh persisted defaults each time this menu opens.
     load_config
 
     print_header "Download Sample Application"
 
-    echo "Select platform:"
+    echo "Select SDK generation:"
     echo ""
-    printf "  ${BOLD}1${NC}) iOS (CocoaPods)\n"
-    printf "  ${BOLD}2${NC}) iOS (Swift Package Manager)\n"
-    printf "  ${BOLD}3${NC}) Android\n"
-    printf "  ${BOLD}4${NC}) React Native (Expo)\n"
-    printf "  ${BOLD}5${NC}) React Native (Bare Metal)\n"
-    printf "  ${BOLD}6${NC}) Flutter\n"
-    printf "  ${BOLD}7${NC}) Android (v2 · TrustArcWeb)\n"
-    printf "  ${BOLD}8${NC}) iOS (v2 · TrustArcWeb)\n"
-    printf "  ${BOLD}9${NC}) React Native Expo (v2 · TrustArcWeb)\n"
-    printf "  ${BOLD}10${NC}) React Native Bare Metal (v2 · TrustArcWeb)\n"
-    printf "  ${BOLD}11${NC}) Flutter (v2 · TrustArcWeb)\n"
-    printf "  ${BOLD}12${NC}) Back to main menu\n"
+    print_menu_option "1" "v1 - TrustArc (native banner + preference manager)"
+    print_menu_option "2" "v2 - TrustArcWeb (WebView / notice-js)"
+    print_menu_option "3" "ALL apps (every platform, v1 + v2)"
+    print_menu_option "4" "Back to main menu"
     echo ""
+    read -p $'\033[0;34mEnter your choice (1-4): \033[0m' gen_choice
 
-    local default_platform_choice=""
-    case "$LAST_PLATFORM" in
-        ios) default_platform_choice="1" ;;
-        ios-spm) default_platform_choice="2" ;;
-        android) default_platform_choice="3" ;;
-        react-native) default_platform_choice="4" ;;
-        react-native-baremetal) default_platform_choice="5" ;;
-        flutter) default_platform_choice="6" ;;
-        android-v2) default_platform_choice="7" ;;
-        ios-v2) default_platform_choice="8" ;;
-        react-native-v2) default_platform_choice="9" ;;
-        react-native-baremetal-v2) default_platform_choice="10" ;;
-        flutter-v2) default_platform_choice="11" ;;
-    esac
-
-    if [ -n "$default_platform_choice" ]; then
-        read -p "Enter your choice (1-12, default: $default_platform_choice): " platform_choice
-        platform_choice=${platform_choice:-$default_platform_choice}
-    else
-        read -p "Enter your choice (1-12): " platform_choice
-    fi
-
-    local platform=""
-    case "$platform_choice" in
-        1) platform="ios" ;;
-        2) platform="ios-spm" ;;
-        3) platform="android" ;;
-        4) platform="react-native" ;;
-        5) platform="react-native-baremetal" ;;
-        6) platform="flutter" ;;
-        7) platform="android-v2" ;;
-        8) platform="ios-v2" ;;
-        9) platform="react-native-v2" ;;
-        10) platform="react-native-baremetal-v2" ;;
-        11) platform="flutter-v2" ;;
-        12) show_main_menu; return ;;
+    case "$gen_choice" in
+        1) download_sample_platform_menu "v1" ;;
+        2) download_sample_platform_menu "v2" ;;
+        3) run_batch_sample_download "all" ;;
+        4) show_main_menu; return ;;
         *) print_error "Invalid choice"; download_sample_menu; return ;;
     esac
+}
 
-    save_config "LAST_PLATFORM" "$platform"
-    LAST_PLATFORM="$platform"
+# Step 2: choose a platform within a generation (or "All <generation> platforms").
+download_sample_platform_menu() {
+    local generation="$1"
 
-    # Ask for MAC Domain
+    print_header "Download Sample Application"
+
+    if [ "$generation" = "v1" ]; then
+        echo "v1 - TrustArc. Select platform:"
+        echo ""
+        print_menu_option "1" "iOS (CocoaPods)"
+        print_menu_option "2" "iOS (Swift Package Manager)"
+        print_menu_option "3" "Android"
+        print_menu_option "4" "React Native (Expo)"
+        print_menu_option "5" "React Native (Bare Metal)"
+        print_menu_option "6" "Flutter"
+        print_menu_option "7" "All v1 platforms"
+        print_menu_option "8" "Back"
+        echo ""
+        read -p $'\033[0;34mEnter your choice (1-8): \033[0m' platform_choice
+        case "$platform_choice" in
+            1) run_single_sample_download "ios" ;;
+            2) run_single_sample_download "ios-spm" ;;
+            3) run_single_sample_download "android" ;;
+            4) run_single_sample_download "react-native" ;;
+            5) run_single_sample_download "react-native-baremetal" ;;
+            6) run_single_sample_download "flutter" ;;
+            7) run_batch_sample_download "v1" ;;
+            8) download_sample_menu; return ;;
+            *) print_error "Invalid choice"; download_sample_platform_menu "v1"; return ;;
+        esac
+    else
+        echo "v2 - TrustArcWeb. Select platform:"
+        echo ""
+        print_menu_option "1" "Android"
+        print_menu_option "2" "iOS"
+        print_menu_option "3" "React Native (Expo)"
+        print_menu_option "4" "React Native (Bare Metal)"
+        print_menu_option "5" "Flutter"
+        print_menu_option "6" "All v2 platforms"
+        print_menu_option "7" "Back"
+        echo ""
+        read -p $'\033[0;34mEnter your choice (1-7): \033[0m' platform_choice
+        case "$platform_choice" in
+            1) run_single_sample_download "android-v2" ;;
+            2) run_single_sample_download "ios-v2" ;;
+            3) run_single_sample_download "react-native-v2" ;;
+            4) run_single_sample_download "react-native-baremetal-v2" ;;
+            5) run_single_sample_download "flutter-v2" ;;
+            6) run_batch_sample_download "v2" ;;
+            7) download_sample_menu; return ;;
+            *) print_error "Invalid choice"; download_sample_platform_menu "v2"; return ;;
+        esac
+    fi
+}
+
+# Shared: prompt for MAC domain (all flows) and website (v1 flows only).
+# Sets BATCH_DOMAIN / BATCH_WEBSITE.
+prompt_sample_domain_and_website() {
+    local needs_website="$1"   # "yes" if any v1 app is involved
+
     echo ""
     if [ -n "$MAC_DOMAIN" ]; then
         read -p "Enter MAC Domain (default: $MAC_DOMAIN): " domain
@@ -404,40 +423,66 @@ download_sample_menu() {
     fi
     save_config "MAC_DOMAIN" "$domain"
     MAC_DOMAIN="$domain"
+    BATCH_DOMAIN="$domain"
 
-    local website=""
-    local sample_sdk_version=""
+    BATCH_WEBSITE=""
+    if [ "$needs_website" = "yes" ]; then
+        echo ""
+        if [ -n "$WEBSITE" ]; then
+            read -p "Enter website to load (v1 apps only) (default: $WEBSITE): " website
+            website=${website:-$WEBSITE}
+        else
+            read -p "Enter website to load (v1 apps only) (default: https://trustarc.com): " website
+            website=${website:-https://trustarc.com}
+        fi
+        website=$(normalize_https_url "$website")
+        save_config "WEBSITE" "$website"
+        WEBSITE="$website"
+        BATCH_WEBSITE="$website"
+    fi
+}
 
-    # Website config only applies to the v1 demos — the v2 apps have no testWebsiteUrl.
+# Single-platform download — the original per-app flow (domain, website if v1, stream+version).
+run_single_sample_download() {
+    local platform="$1"
+    local needs_website="yes"
     case "$platform" in
-        android-v2|ios-v2|react-native-v2|react-native-baremetal-v2|flutter-v2)
-            : # v2 has no website config; skip the website prompt
-            ;;
-        *)
-            echo ""
-            if [ -n "$WEBSITE" ]; then
-                read -p "Enter website to load (default: $WEBSITE): " website
-                website=${website:-$WEBSITE}
-            else
-                read -p "Enter website to load (default: https://trustarc.com): " website
-                website=${website:-https://trustarc.com}
-            fi
-            website=$(normalize_https_url "$website")
-            save_config "WEBSITE" "$website"
-            WEBSITE="$website"
-            ;;
+        *-v2) needs_website="no" ;;
     esac
 
-    # SDK stream + version selection. v2 now consumes the published trustarc-mobile-consent
-    # dependency (same as v1), so it goes through the same version listing.
+    save_config "LAST_PLATFORM" "$platform"
+    LAST_PLATFORM="$platform"
+
+    prompt_sample_domain_and_website "$needs_website"
+
+    # SDK stream + specific version selection for this platform.
     if ! select_sample_sdk_stream "$platform"; then
         download_sample_menu
         return
     fi
-    sample_sdk_version="$SAMPLE_SDK_VERSION"
 
-    # Download
-    download_sample_app "$platform" "$domain" "$website" "$sample_sdk_version"
+    download_sample_app "$platform" "$BATCH_DOMAIN" "$BATCH_WEBSITE" "$SAMPLE_SDK_VERSION"
+
+    echo ""
+    read -p "Press enter to return to main menu..."
+    show_main_menu
+}
+
+# Batch download — every app in a scope ("v1", "v2", "all"); one stream, latest per platform.
+run_batch_sample_download() {
+    local scope="$1"
+    local needs_website="yes"
+    [ "$scope" = "v2" ] && needs_website="no"
+
+    prompt_sample_domain_and_website "$needs_website"
+
+    # Channel only — each platform resolves its own latest version within it.
+    if ! pick_sdk_stream; then
+        download_sample_menu
+        return
+    fi
+
+    download_all_samples "$scope" "$BATCH_DOMAIN" "$BATCH_WEBSITE" "$PICKED_STREAM"
 
     echo ""
     read -p "Press enter to return to main menu..."
