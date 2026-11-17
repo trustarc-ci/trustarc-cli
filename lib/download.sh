@@ -1391,8 +1391,8 @@ download_all_samples() {
         return 1
     fi
 
-    # One canonical app per platform (iOS = CocoaPods; SPM is a single-platform-only choice).
-    local v1_platforms=(ios android react-native react-native-baremetal flutter)
+    # Every v1 platform, including both iOS dependency managers (CocoaPods + SPM).
+    local v1_platforms=(ios ios-spm android react-native react-native-baremetal flutter)
     local v2_platforms=(android-v2 ios-v2 react-native-v2 react-native-baremetal-v2 flutter-v2)
     local platforms=()
     case "$scope" in
