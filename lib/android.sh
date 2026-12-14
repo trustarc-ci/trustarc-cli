@@ -28,11 +28,12 @@ has_kotlin_support() {
 # Load AGP-Kotlin compatibility data from GitHub
 load_agp_kotlin_compatibility() {
     local json_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF}/lib/agp-kotlin-compatibility.json"
-    local temp_json="$(mktemp "${TMPDIR:-/tmp}/trustarc-agp-kotlin.XXXXXX")"
+    local temp_json
+    temp_json="$(mktemp "${TMPDIR:-/tmp}/trustarc-agp-kotlin.XXXXXX")" || return 1
 
     # Try to fetch from GitHub. This is a data file (not executed) with a local
-    # fallback below, so a checksum mismatch falls through to the fallback rather
-    # than aborting the whole install.
+    # fallback below, so a checksum mismatch warns and falls through to the fallback
+    # rather than aborting the whole install.
     if command -v curl >/dev/null 2>&1; then
         if curl -fsSL "$json_url" -o "$temp_json" 2>/dev/null; then
             if [ "${VERIFY_CHECKSUMS:-0}" != "1" ] || verify_sha256 "$temp_json" "lib/agp-kotlin-compatibility.json" 2>/dev/null; then
@@ -40,6 +41,7 @@ load_agp_kotlin_compatibility() {
                 rm -f "$temp_json"
                 return 0
             fi
+            echo "[WARN] Checksum mismatch for agp-kotlin-compatibility.json; using the bundled copy instead." >&2
         fi
     elif command -v wget >/dev/null 2>&1; then
         if wget -q "$json_url" -O "$temp_json" 2>/dev/null; then
@@ -48,6 +50,7 @@ load_agp_kotlin_compatibility() {
                 rm -f "$temp_json"
                 return 0
             fi
+            echo "[WARN] Checksum mismatch for agp-kotlin-compatibility.json; using the bundled copy instead." >&2
         fi
     fi
     rm -f "$temp_json"
@@ -935,7 +938,8 @@ create_android_boilerplate() {
 
     # Download boilerplate from GitHub
     local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF}/$file_name"
-    local temp_boilerplate="$(mktemp "${TMPDIR:-/tmp}/trustarc-boilerplate.XXXXXX")"
+    local temp_boilerplate
+    temp_boilerplate="$(mktemp "${TMPDIR:-/tmp}/trustarc-boilerplate.XXXXXX")" || return 1
 
     echo ""
     print_info "Downloading boilerplate from GitHub..."
@@ -968,7 +972,8 @@ create_android_boilerplate() {
     local package_line=$(grep "^package " "$target_file" | head -1)
 
     # Create new file with package line + boilerplate
-    local temp_new_file="$(mktemp "${TMPDIR:-/tmp}/trustarc-new.XXXXXX")"
+    local temp_new_file
+    temp_new_file="$(mktemp "${TMPDIR:-/tmp}/trustarc-new.XXXXXX")" || return 1
 
     if [ -n "$package_line" ]; then
         # Write package line
