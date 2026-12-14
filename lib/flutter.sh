@@ -230,7 +230,7 @@ create_flutter_boilerplate() {
 
     # Download boilerplate from GitHub
     local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF:-testing}/TrustArcConsentImpl.dart"
-    local temp_boilerplate="/tmp/trustarc-boilerplate-$$.dart"
+    local temp_boilerplate="$(mktemp "${TMPDIR:-/tmp}/trustarc-boilerplate.XXXXXX")"
 
     echo ""
     print_info "Downloading boilerplate from GitHub..."
