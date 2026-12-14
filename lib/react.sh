@@ -762,7 +762,7 @@ create_react_native_boilerplate() {
     local target_file="$target_dir/$file_name"
 
     # Download boilerplate from GitHub
-    local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF:-testing}/TrustArcConsentImpl.$file_extension"
+    local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF}/TrustArcConsentImpl.$file_extension"
     local temp_boilerplate="$(mktemp "${TMPDIR:-/tmp}/trustarc-boilerplate.XXXXXX")"
 
     echo ""
@@ -781,6 +781,15 @@ create_react_native_boilerplate() {
     else
         print_error "Neither curl nor wget is available"
         return 1
+    fi
+
+    # Verify the downloaded boilerplate before writing it into the project.
+    if [ "${VERIFY_CHECKSUMS:-0}" = "1" ]; then
+        if ! verify_sha256 "$temp_boilerplate" "TrustArcConsentImpl.$file_extension"; then
+            print_error "Integrity check failed for TrustArcConsentImpl.$file_extension"
+            rm -f "$temp_boilerplate"
+            return 1
+        fi
     fi
 
     # Copy to target location

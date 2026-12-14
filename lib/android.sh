@@ -27,23 +27,30 @@ has_kotlin_support() {
 
 # Load AGP-Kotlin compatibility data from GitHub
 load_agp_kotlin_compatibility() {
-    local json_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF:-testing}/lib/agp-kotlin-compatibility.json"
-    local temp_json="/tmp/trustarc-agp-kotlin-$$.json"
+    local json_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF}/lib/agp-kotlin-compatibility.json"
+    local temp_json="$(mktemp "${TMPDIR:-/tmp}/trustarc-agp-kotlin.XXXXXX")"
 
-    # Try to fetch from GitHub
+    # Try to fetch from GitHub. This is a data file (not executed) with a local
+    # fallback below, so a checksum mismatch falls through to the fallback rather
+    # than aborting the whole install.
     if command -v curl >/dev/null 2>&1; then
         if curl -fsSL "$json_url" -o "$temp_json" 2>/dev/null; then
-            cat "$temp_json"
-            rm -f "$temp_json"
-            return 0
+            if [ "${VERIFY_CHECKSUMS:-0}" != "1" ] || verify_sha256 "$temp_json" "lib/agp-kotlin-compatibility.json" 2>/dev/null; then
+                cat "$temp_json"
+                rm -f "$temp_json"
+                return 0
+            fi
         fi
     elif command -v wget >/dev/null 2>&1; then
         if wget -q "$json_url" -O "$temp_json" 2>/dev/null; then
-            cat "$temp_json"
-            rm -f "$temp_json"
-            return 0
+            if [ "${VERIFY_CHECKSUMS:-0}" != "1" ] || verify_sha256 "$temp_json" "lib/agp-kotlin-compatibility.json" 2>/dev/null; then
+                cat "$temp_json"
+                rm -f "$temp_json"
+                return 0
+            fi
         fi
     fi
+    rm -f "$temp_json"
 
     # Fallback: check local file if GitHub fetch fails
     local script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -927,7 +934,7 @@ create_android_boilerplate() {
     done
 
     # Download boilerplate from GitHub
-    local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF:-testing}/$file_name"
+    local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF}/$file_name"
     local temp_boilerplate="$(mktemp "${TMPDIR:-/tmp}/trustarc-boilerplate.XXXXXX")"
 
     echo ""
@@ -948,11 +955,20 @@ create_android_boilerplate() {
         return 1
     fi
 
+    # Verify the downloaded boilerplate before writing it into the project.
+    if [ "${VERIFY_CHECKSUMS:-0}" = "1" ]; then
+        if ! verify_sha256 "$temp_boilerplate" "$file_name"; then
+            print_error "Integrity check failed for $file_name"
+            rm -f "$temp_boilerplate"
+            return 1
+        fi
+    fi
+
     # Extract package line from the existing file
     local package_line=$(grep "^package " "$target_file" | head -1)
 
     # Create new file with package line + boilerplate
-    local temp_new_file="/tmp/trustarc-new-$$.kt"
+    local temp_new_file="$(mktemp "${TMPDIR:-/tmp}/trustarc-new.XXXXXX")"
 
     if [ -n "$package_line" ]; then
         # Write package line

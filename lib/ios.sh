@@ -409,7 +409,7 @@ create_ios_boilerplate() {
     done
 
     # Download boilerplate from GitHub
-    local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF:-testing}/TrustArcConsentImpl.swift"
+    local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF}/TrustArcConsentImpl.swift"
     local temp_boilerplate="$(mktemp "${TMPDIR:-/tmp}/trustarc-boilerplate.XXXXXX")"
 
     echo ""
@@ -428,6 +428,15 @@ create_ios_boilerplate() {
     else
         print_error "Neither curl nor wget is available"
         return 1
+    fi
+
+    # Verify the downloaded boilerplate before writing it into the project.
+    if [ "${VERIFY_CHECKSUMS:-0}" = "1" ]; then
+        if ! verify_sha256 "$temp_boilerplate" "TrustArcConsentImpl.swift"; then
+            print_error "Integrity check failed for TrustArcConsentImpl.swift"
+            rm -f "$temp_boilerplate"
+            return 1
+        fi
     fi
 
     # Append boilerplate to the file

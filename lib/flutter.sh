@@ -229,7 +229,7 @@ create_flutter_boilerplate() {
     local target_file="$target_dir/TrustArcConsentImpl.dart"
 
     # Download boilerplate from GitHub
-    local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF:-testing}/TrustArcConsentImpl.dart"
+    local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF}/TrustArcConsentImpl.dart"
     local temp_boilerplate="$(mktemp "${TMPDIR:-/tmp}/trustarc-boilerplate.XXXXXX")"
 
     echo ""
@@ -248,6 +248,15 @@ create_flutter_boilerplate() {
     else
         print_error "Neither curl nor wget is available"
         return 1
+    fi
+
+    # Verify the downloaded boilerplate before writing it into the project.
+    if [ "${VERIFY_CHECKSUMS:-0}" = "1" ]; then
+        if ! verify_sha256 "$temp_boilerplate" "TrustArcConsentImpl.dart"; then
+            print_error "Integrity check failed for TrustArcConsentImpl.dart"
+            rm -f "$temp_boilerplate"
+            return 1
+        fi
     fi
 
     # Copy to target location

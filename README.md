@@ -53,6 +53,60 @@ cd trustarc-cli
 ./install.sh
 ```
 
+### Method 5: Download, Verify, Then Run (most cautious)
+
+`install.sh` pins the files it downloads to an immutable release tag and checks each
+one against SHA-256 sums embedded in the script, so a tampered module aborts the
+install instead of running (see [Integrity and pinning](#integrity-and-pinning)).
+That protects the modules, but not `install.sh` itself, since it is the script you
+are about to run. If you want to verify the installer before executing it, download
+it, compare its checksum against the value published on the GitHub Release for the
+tag, then run it:
+
+```bash
+# 1. Download (do not pipe straight into a shell)
+curl -fsSL -o install.sh \
+  https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/cli-2026.12.1/install.sh
+
+# 2. Verify against the SHA-256 published on the release page for cli-2026.12.1
+#    https://github.com/trustarc-ci/trustarc-cli/releases/tag/cli-2026.12.1
+shasum -a 256 install.sh      # macOS
+# sha256sum install.sh        # Linux
+
+# 3. Run it only if the checksum matches
+bash install.sh
+```
+
+## Integrity and pinning
+
+By default the installer fetches its modules, the AGP/Kotlin data file, and the
+boilerplate templates from a pinned release tag (`PINNED_REF` in `install.sh`), not
+from a moving branch, and verifies each download against the SHA-256 manifest
+embedded in the script before sourcing or writing it. Any mismatch (a single changed
+byte is enough) stops the install.
+
+- Modules and boilerplate: a checksum mismatch is a hard failure.
+- The AGP/Kotlin data file: a mismatch falls back to the bundled copy (it is data, not
+  executed code).
+- Overriding the ref for development (`REPO_REF`, `TRUSTARC_CLI_REF`, `CLI_VERSION`, or
+  a non `testing`/`main` `TRUSTARC_REF`) fetches an unverified ref and prints a warning;
+  checksum enforcement applies only to the pinned release.
+
+### Cutting a release (maintainers)
+
+The manifest and the pin are generated together, never hand-edited:
+
+```bash
+scripts/update-manifest.sh cli-2026.12.1   # recompute sums + set PINNED_REF
+git add install.sh && git commit -S -m "Release cli-2026.12.1"
+# open a PR, get it reviewed and merged, then tag the release commit:
+git tag -s cli-2026.12.1 -m "cli-2026.12.1" <release-commit-sha>
+git push origin cli-2026.12.1
+```
+
+Publish the SHA-256 of `install.sh` on the GitHub Release so users can verify it
+out of band (Method 5 above).
+
 ## Prerequisites
 
 Before running the installer, make sure you have:
