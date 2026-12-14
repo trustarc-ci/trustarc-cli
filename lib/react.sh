@@ -763,7 +763,7 @@ create_react_native_boilerplate() {
 
     # Download boilerplate from GitHub
     local boilerplate_url="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF:-testing}/TrustArcConsentImpl.$file_extension"
-    local temp_boilerplate="/tmp/trustarc-boilerplate-$$.$file_extension"
+    local temp_boilerplate="$(mktemp "${TMPDIR:-/tmp}/trustarc-boilerplate.XXXXXX")"
 
     echo ""
     print_info "Downloading boilerplate from GitHub..."

@@ -11,10 +11,6 @@ fi
 
 set -e
 
-# Clean up any old temp directories from previous runs
-rm -rf /tmp/trustarc-cli-lib-* 2>/dev/null || true
-rm -rf /tmp/trustarc-boilerplate-* 2>/dev/null || true
-
 # GitHub repository base URL for raw content
 # CLI module ref selection priority:
 # 1) REPO_REF (explicit)
@@ -49,8 +45,12 @@ REPO_BASE_URL="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/refs/h
 # Set TRUSTARC_USE_LOCAL_MODULES=1 to use local files during development.
 USE_LOCAL_MODULES="${TRUSTARC_USE_LOCAL_MODULES:-0}"
 
-# Temporary directory for downloaded modules
-TMP_LIB_DIR="/tmp/trustarc-cli-lib-$$"
+# Temporary directory for downloaded modules.
+# mktemp -d creates a unique, private (0700) directory, so a local attacker
+# cannot pre-create or hijack a predictable path, and concurrent runs do not
+# collide or delete each other's directories (the cleanup trap removes only
+# this run's directory on exit).
+TMP_LIB_DIR="$(mktemp -d "${TMPDIR:-/tmp}/trustarc-cli-lib.XXXXXX")"
 
 # Function to download and source a module
 load_module() {
