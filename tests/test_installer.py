@@ -220,8 +220,12 @@ class InstallerVerifyTest(unittest.TestCase):
         self.assertEqual(result.stdout.strip().splitlines()[-1], "PASS", result.stderr)
 
     def test_rejects_one_byte_change(self):
+        text = self.MENU.read_text()
+        index = len(text) // 2
+        flipped = "a" if text[index] != "a" else "b"
+        mutated = text[:index] + flipped + text[index + 1:]
         with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as handle:
-            handle.write(self.MENU.read_text() + "\n# tamper\n")
+            handle.write(mutated)
             tampered = handle.name
         try:
             result = self._run(tampered, "lib/menu.sh")

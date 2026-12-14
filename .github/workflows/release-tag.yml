@@ -1,0 +1,87 @@
+name: Release tag on PINNED_REF bump
+
+# When a merge to main bumps PINNED_REF in install.sh to a tag that does not yet
+# exist, this cuts that release: it verifies the embedded SHA-256 manifest matches
+# the committed files, then creates and pushes the tag at the merge commit. Ordinary
+# merges (PINNED_REF unchanged, so the tag already exists) are a no-op, main is
+# allowed to move ahead of the pinned release.
+#
+# Trust model: the tag is unsigned; integrity rests on the SHA-256 manifest the
+# installer checks at runtime (a tag moved to different content fails verification).
+# Recommended: add a tag-protection ruleset that lets the GitHub Actions bot CREATE
+# but not UPDATE release tags, so a tag can never be repointed.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-tag
+  cancel-in-progress: false
+
+jobs:
+  tag-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main with full history and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create the release tag when PINNED_REF names a new one
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          TAG="$(sed -n 's/^PINNED_REF="\(.*\)"/\1/p' install.sh | head -1)"
+          if [ -z "$TAG" ]; then
+            echo "::error::could not read PINNED_REF from install.sh"
+            exit 1
+          fi
+          echo "PINNED_REF = $TAG"
+
+          # Already released: the tag exists, so this is an ordinary merge. No-op.
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "Tag ${TAG} already exists; nothing to release."
+            exit 0
+          fi
+
+          # New release. Verify the embedded manifest matches the files at HEAD before
+          # tagging, so a PINNED_REF bump that forgot scripts/update-manifest.sh cannot
+          # ship a release where every install fails verification.
+          echo "Tag ${TAG} does not exist; verifying manifest before tagging..."
+          manifest="$(sed -n '/# BEGIN SHA256 MANIFEST/,/# END SHA256 MANIFEST/p' install.sh | grep -E '^[0-9a-f]{64}  ')"
+          if [ -z "$manifest" ]; then
+            echo "::error::no SHA-256 manifest found in install.sh"
+            exit 1
+          fi
+          fail=0
+          while read -r sum path; do
+            [ -z "$sum" ] && continue
+            if [ ! -f "$path" ]; then
+              echo "::error::manifest references missing file: ${path}"
+              fail=1
+              continue
+            fi
+            actual="$(sha256sum "$path" | awk '{print $1}')"
+            if [ "$actual" != "$sum" ]; then
+              echo "::error::manifest mismatch for ${path} (expected ${sum}, got ${actual})"
+              fail=1
+            fi
+          done <<< "$manifest"
+          if [ "$fail" != "0" ]; then
+            echo "::error::install.sh manifest does not match the committed files; refusing to tag ${TAG}. Run scripts/update-manifest.sh ${TAG} and recommit."
+            exit 1
+          fi
+
+          # Sanity-check the installer suite too, so a broken release is never tagged.
+          python3 -m unittest discover -s tests
+
+          echo "Manifest and tests OK. Creating tag ${TAG} at ${GITHUB_SHA}."
+          git tag "${TAG}" "${GITHUB_SHA}"
+          git push origin "refs/tags/${TAG}"
+          echo "Pushed tag ${TAG}."

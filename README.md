@@ -94,18 +94,30 @@ byte is enough) stops the install.
 
 ### Cutting a release (maintainers)
 
-The manifest and the pin are generated together, never hand-edited:
+The manifest and the pin are generated together, never hand-edited. Bumping
+`PINNED_REF` to a new tag is what triggers a release:
 
 ```bash
 scripts/update-manifest.sh cli-2026.12.1   # recompute sums + set PINNED_REF
 git add install.sh && git commit -S -m "Release cli-2026.12.1"
-# open a PR, get it reviewed and merged, then tag the release commit:
+# open a PR, get it reviewed, and merge to main
+```
+
+On merge, `.github/workflows/release-tag.yml` reads the new `PINNED_REF`, verifies the
+embedded manifest matches the committed files (and runs the test suite), then creates
+and pushes the `cli-2026.12.1` tag at the merge commit. Ordinary merges that don't
+change `PINNED_REF` are a no-op, so `main` can move ahead of the pinned release. If you
+ever need to tag by hand:
+
+```bash
 git tag -s cli-2026.12.1 -m "cli-2026.12.1" <release-commit-sha>
 git push origin cli-2026.12.1
 ```
 
 Publish the SHA-256 of `install.sh` on the GitHub Release so users can verify it
-out of band (Method 5 above).
+out of band (Method 5 above). The auto-created tag is unsigned; integrity rests on the
+runtime checksum verification. Add a tag-protection ruleset that lets the GitHub
+Actions bot create but not update release tags so a tag can never be repointed.
 
 ## Prerequisites
 
