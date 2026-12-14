@@ -3,6 +3,11 @@
 # TrustArc CLI Installation Script
 # Usage: bash -c "$(curl -fsSL https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/refs/heads/main/install.sh)"
 #    or: bash -c "$(wget https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/refs/heads/main/install.sh -O -)"
+#
+# install.sh itself is served from the main branch (the entry point). PINNED_REF
+# below pins and checksum-verifies the files it downloads (modules + templates);
+# the installer script's own integrity is the SHA-256 published for each release
+# (see the "Download, Verify, Then Run" flow in the README).
 
 if [ -z "${BASH_VERSION:-}" ]; then
     echo "Error: This installer requires Bash. Run it with bash instead of sh." >&2
@@ -36,6 +41,8 @@ elif [ -n "${CLI_VERSION:-}" ]; then
 elif [ -n "${TRUSTARC_REF:-}" ]; then
     case "$TRUSTARC_REF" in
         testing|main)
+            # NOTE: the CLI 'testing' branch is currently deleted, so TRUSTARC_REF=testing
+            # will 404 on module download until it is recreated. 'main' is always valid.
             REPO_REF="$TRUSTARC_REF"
             ;;
         *)
@@ -50,6 +57,13 @@ fi
 # raw.githubusercontent.com resolves a branch, tag, or commit SHA via /<ref>/path,
 # so this works for the pinned tag and for a dev branch/SHA override alike.
 REPO_BASE_URL="https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/${REPO_REF}"
+
+# An explicit ref that happens to equal the pinned release is still the pinned,
+# verifiable content, so treat it as the default (verified) path rather than an
+# unverified override.
+if [ "$REPO_REF" = "$PINNED_REF" ]; then
+    REPO_REF_IS_DEFAULT=1
+fi
 
 # Checksum verification is enforced only for the pinned release ref. An explicit
 # override (REPO_REF / TRUSTARC_CLI_REF / CLI_VERSION / a non testing-or-main
@@ -74,10 +88,10 @@ EXPECTED_SHA256="$(cat <<'SHA256_MANIFEST'
 624c84152487e09621757a4c7dab374435ee657f3bcfd782b6c559746f7eb592  lib/platform.sh
 38caa62807965d7c788247d2ebf84f32594fbfcaa482b4f15e0c818338a89ae3  lib/github.sh
 b1d15b06b440538257038692af217af8109965c797022cdf8f51938dc0a9211e  lib/download.sh
-8ed8d4114e4428a4fdea52cb9262bb336bce5b4989aa7b475f40c6cbc426b11a  lib/ios.sh
-f4a2cde8ffbdc556cba8ffe1146a5edc580b377be92f68e645961239222be8c3  lib/android.sh
-8f993233a2f819dcf8c7670e8c0b71b65d68f3e4cbd8795ed7eb2565f0b849f8  lib/react.sh
-c68bfbc207dd625c60b288d7d27102fc4fd46022b56dd5c7c48f7250b441b86d  lib/flutter.sh
+154583df0eec057ee09ed3ae9948fe854c3926f84de8f64c681184e8ab1fde35  lib/ios.sh
+e96e8895d63d0d90f05103bc9610166f58597dfe7832f4a470565a7de97eea9d  lib/android.sh
+cdd8d6283102c270d099ccd26b97c63bcad6c7067fd4c9fe0bbe5fb70164fdd8  lib/react.sh
+8e6b067378218e0d97fb05e327412c4178a506a09cbb96c2137653783f685713  lib/flutter.sh
 670239abc0efd915e0f59f6d43f956021ffff2eee8cd1d3b96de20fae8b2edd9  lib/menu.sh
 a8296f2acf052e37498f488ec08bc404818fe8c7f6002db6b9e50a2c54c7ecd2  lib/agp-kotlin-compatibility.json
 4f7457152cc88dda3752570bb344f6cc4d3388a8cfe959da68ec82a115706ffc  TrustArcConsentImpl.kt
@@ -225,7 +239,10 @@ cleanup() {
 # Set trap to cleanup on exit
 trap cleanup EXIT
 
-# Load all required modules in order
+# Load all required modules in order.
+# NOTE: this list and the boilerplate template names in lib/*.sh are mirrored by the
+# FILES array in scripts/update-manifest.sh. If you add or rename a module or template,
+# update both, or its download will have no manifest entry and the install will abort.
 load_module "utils"
 load_module "platform"
 load_module "github"

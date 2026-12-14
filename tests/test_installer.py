@@ -160,17 +160,17 @@ class InstallerDownloadsTest(unittest.TestCase):
 
 class InstallerRefTest(unittest.TestCase):
     def test_cli_and_sample_refs(self):
-        selection = SOURCE.split("# GitHub repository base URL", 1)[1].split(
-            "# By default, always fetch", 1
+        selection = SOURCE.split("PINNED_REF=", 1)[1].split(
+            "# By default, fetch the pinned release's", 1
         )[0]
-        selection = "# GitHub repository base URL" + selection
+        selection = "PINNED_REF=" + selection
         samples = (INSTALLER.parent / "lib/download.sh").read_text().split(
             "sample_repo_archive_url()", 1
         )[0]
         cases = [
-            ({}, "main", "release"),
-            ({"TRUSTARC_REF": "release"}, "main", "release"),
-            ({"TRUSTARC_REF": "v2.0.0"}, "main", "v2.0.0"),
+            ({}, "cli-2026.12.1", "release"),
+            ({"TRUSTARC_REF": "release"}, "cli-2026.12.1", "release"),
+            ({"TRUSTARC_REF": "v2.0.0"}, "cli-2026.12.1", "v2.0.0"),
             ({"TRUSTARC_REF": "testing"}, "testing", "testing"),
             ({"TRUSTARC_REF": "main"}, "main", "main"),
             ({"TRUSTARC_REF": "release", "TRUSTARC_CLI_REF": "testing"}, "testing", "release"),
@@ -187,6 +187,53 @@ class InstallerRefTest(unittest.TestCase):
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(result.stdout.splitlines(), [cli_ref, sample_ref])
+
+
+class InstallerVerifyTest(unittest.TestCase):
+    """Exercise the real verify_sha256/_sha256 helpers extracted from install.sh."""
+
+    VERIFY = (
+        "# BEGIN SHA256 MANIFEST"
+        + SOURCE.split("# BEGIN SHA256 MANIFEST", 1)[1].split(
+            "# Temporary directory for downloaded modules.", 1
+        )[0]
+    )
+    MENU = INSTALLER.parent / "lib/menu.sh"
+
+    def _run(self, file_path, manifest_path):
+        script = (
+            "set -e\nPINNED_REF=test\n"
+            + self.VERIFY
+            + f'\nif verify_sha256 "{file_path}" "{manifest_path}"; then echo PASS; else echo FAIL; fi\n'
+        )
+        return subprocess.run(
+            ["/bin/bash", "-c", script],
+            env={"PATH": os.environ["PATH"]},
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+
+    def test_accepts_untouched_file(self):
+        result = self._run(str(self.MENU), "lib/menu.sh")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "PASS", result.stderr)
+
+    def test_rejects_one_byte_change(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False) as handle:
+            handle.write(self.MENU.read_text() + "\n# tamper\n")
+            tampered = handle.name
+        try:
+            result = self._run(tampered, "lib/menu.sh")
+            self.assertEqual(result.stdout.strip().splitlines()[-1], "FAIL", result.stderr)
+            self.assertIn("checksum mismatch", result.stderr)
+        finally:
+            os.unlink(tampered)
+
+    def test_rejects_unknown_path(self):
+        result = self._run(str(self.MENU), "lib/does-not-exist.sh")
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "FAIL", result.stderr)
+        self.assertIn("no checksum on record", result.stderr)
 
 
 if __name__ == "__main__":

@@ -16,11 +16,19 @@ if [ -z "$TAG" ]; then
     echo "Usage: $0 <release-tag>   e.g. $0 cli-2026.12.1" >&2
     exit 1
 fi
+# Validate the tag before it reaches sed below (a '|' or other metachar would break
+# the substitution and leave a stale state).
+if ! [[ "$TAG" =~ ^cli-[0-9]{4}\.[0-9]+\.[0-9]+$ ]]; then
+    echo "Error: tag must look like cli-YYYY.M.N (e.g. cli-2026.12.1); got '$TAG'." >&2
+    exit 1
+fi
 
 cd "$(dirname "$0")/.."
 INSTALL_SH="install.sh"
 
 # Every file the installer downloads at runtime and must pin + verify.
+# Mirrors the load_module list in install.sh and the boilerplate template names in
+# lib/*.sh; keep all three in sync, a missing entry here aborts the install.
 FILES=(
     lib/utils.sh
     lib/platform.sh
@@ -38,6 +46,15 @@ FILES=(
     TrustArcConsentImpl.js
     TrustArcConsentImpl.ts
 )
+
+# Checksums must reflect committed content, not local edits, so the manifest matches
+# the commit that eventually gets tagged. Refuse to run on a dirty tree for these files.
+if command -v git >/dev/null 2>&1 && git rev-parse --git-dir >/dev/null 2>&1; then
+    if ! git diff --quiet HEAD -- "${FILES[@]}"; then
+        echo "Error: uncommitted changes in tracked files. Commit them first so the manifest matches the release commit." >&2
+        exit 1
+    fi
+fi
 
 sha256_of() {
     if command -v sha256sum >/dev/null 2>&1; then
@@ -67,6 +84,7 @@ if [ -z "$begin_ln" ] || [ -z "$end_ln" ]; then
 fi
 
 tmp="$(mktemp)"
+trap 'rm -f "$tmp"' EXIT
 {
     # Everything up to and including the BEGIN marker, with PINNED_REF repinned.
     sed -n "1,${begin_ln}p" "$INSTALL_SH" | sed "s|^PINNED_REF=\".*\"|PINNED_REF=\"${TAG}\"|"
@@ -77,7 +95,9 @@ tmp="$(mktemp)"
     # From the END marker to EOF.
     sed -n "${end_ln},\$p" "$INSTALL_SH"
 } > "$tmp"
-mv "$tmp" "$INSTALL_SH"
+# Write into the existing file so its mode (including the execute bit) is preserved.
+# A plain `mv` would replace install.sh with mktemp's 0600 file and strip +x.
+cat "$tmp" > "$INSTALL_SH"
 
 echo "Updated ${INSTALL_SH}:"
 echo "  PINNED_REF = ${TAG}"
