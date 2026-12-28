@@ -104,6 +104,8 @@ cleanup_trustarc() {
     echo ""
     print_step "Removing configuration file..."
     local config_path="$HOME/.trustarc-cli-config"
+    # Older releases also left a .bak copy that still holds the token.
+    rm -f "${config_path}.bak" 2>/dev/null || true
     if [ -f "$config_path" ]; then
         rm -f "$config_path"
         if [ -f "$config_path" ]; then

@@ -21,7 +21,7 @@ set -e
 # manifest below, so a tampered or swapped file stops the install instead of running.
 # scripts/update-manifest.sh bumps PINNED_REF and the manifest together at release
 # time; do not edit either by hand.
-PINNED_REF="cli-2026.12.1"
+PINNED_REF="cli-2026.12.2"
 
 # CLI module ref selection priority:
 # 1) REPO_REF (explicit)
@@ -84,7 +84,7 @@ USE_LOCAL_MODULES="${TRUSTARC_USE_LOCAL_MODULES:-0}"
 # scripts/update-manifest.sh at release time; do not edit by hand.
 # BEGIN SHA256 MANIFEST
 EXPECTED_SHA256="$(cat <<'SHA256_MANIFEST'
-3d638fae7b7a0a1b81988f49515d5cb899cd0b72c06fbcec07148a5602e39d3d  lib/utils.sh
+b19f8d517bb017da0ebb3b5f3e834cd518fcd226fb210d4b46883977a7d53917  lib/utils.sh
 624c84152487e09621757a4c7dab374435ee657f3bcfd782b6c559746f7eb592  lib/platform.sh
 38caa62807965d7c788247d2ebf84f32594fbfcaa482b4f15e0c818338a89ae3  lib/github.sh
 b1d15b06b440538257038692af217af8109965c797022cdf8f51938dc0a9211e  lib/download.sh
@@ -92,7 +92,7 @@ b1d15b06b440538257038692af217af8109965c797022cdf8f51938dc0a9211e  lib/download.s
 e96e8895d63d0d90f05103bc9610166f58597dfe7832f4a470565a7de97eea9d  lib/android.sh
 cdd8d6283102c270d099ccd26b97c63bcad6c7067fd4c9fe0bbe5fb70164fdd8  lib/react.sh
 8e6b067378218e0d97fb05e327412c4178a506a09cbb96c2137653783f685713  lib/flutter.sh
-670239abc0efd915e0f59f6d43f956021ffff2eee8cd1d3b96de20fae8b2edd9  lib/menu.sh
+aab20bdc94a4e888c1dd5338c9ccf3e2f4f2396ff7b97f29d4a70163f30f1ca8  lib/menu.sh
 a8296f2acf052e37498f488ec08bc404818fe8c7f6002db6b9e50a2c54c7ecd2  lib/agp-kotlin-compatibility.json
 4f7457152cc88dda3752570bb344f6cc4d3388a8cfe959da68ec82a115706ffc  TrustArcConsentImpl.kt
 ea84d766855768232fea88015c7d0aa048335922f8e7f701e153df684ff1fd18  TrustArcConsentImpl.swift
