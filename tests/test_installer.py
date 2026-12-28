@@ -5,6 +5,7 @@ Run with: python3 -m unittest discover -s tests
 
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -167,10 +168,12 @@ class InstallerRefTest(unittest.TestCase):
         samples = (INSTALLER.parent / "lib/download.sh").read_text().split(
             "sample_repo_archive_url()", 1
         )[0]
+        # Read the pinned tag from install.sh so a release bump doesn't need a test edit.
+        pinned = re.search(r'^PINNED_REF="([^"]+)"', SOURCE, re.M).group(1)
         cases = [
-            ({}, "cli-2026.12.1", "release"),
-            ({"TRUSTARC_REF": "release"}, "cli-2026.12.1", "release"),
-            ({"TRUSTARC_REF": "v2.0.0"}, "cli-2026.12.1", "v2.0.0"),
+            ({}, pinned, "release"),
+            ({"TRUSTARC_REF": "release"}, pinned, "release"),
+            ({"TRUSTARC_REF": "v2.0.0"}, pinned, "v2.0.0"),
             ({"TRUSTARC_REF": "testing"}, "testing", "testing"),
             ({"TRUSTARC_REF": "main"}, "main", "main"),
             ({"TRUSTARC_REF": "release", "TRUSTARC_CLI_REF": "testing"}, "testing", "release"),

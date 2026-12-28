@@ -21,7 +21,7 @@ set -e
 # manifest below, so a tampered or swapped file stops the install instead of running.
 # scripts/update-manifest.sh bumps PINNED_REF and the manifest together at release
 # time; do not edit either by hand.
-PINNED_REF="cli-2026.12.1"
+PINNED_REF="cli-2026.12.2"
 
 # CLI module ref selection priority:
 # 1) REPO_REF (explicit)
@@ -84,7 +84,7 @@ USE_LOCAL_MODULES="${TRUSTARC_USE_LOCAL_MODULES:-0}"
 # scripts/update-manifest.sh at release time; do not edit by hand.
 # BEGIN SHA256 MANIFEST
 EXPECTED_SHA256="$(cat <<'SHA256_MANIFEST'
-3d638fae7b7a0a1b81988f49515d5cb899cd0b72c06fbcec07148a5602e39d3d  lib/utils.sh
+0ba0e7224c8fa1ac068279cf7b634757bb1431687a444895a20645c889366de2  lib/utils.sh
 624c84152487e09621757a4c7dab374435ee657f3bcfd782b6c559746f7eb592  lib/platform.sh
 38caa62807965d7c788247d2ebf84f32594fbfcaa482b4f15e0c818338a89ae3  lib/github.sh
 b1d15b06b440538257038692af217af8109965c797022cdf8f51938dc0a9211e  lib/download.sh
