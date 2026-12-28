@@ -132,8 +132,23 @@ class ConfigTest(unittest.TestCase):
         )
         used = set()
         for path in (ROOT / "lib").glob("*.sh"):
-            for match in re.finditer(r'\bsave_config\s+"?([A-Za-z_][A-Za-z0-9_]*)"?', path.read_text()):
-                used.add(match.group(1))
+            for line in path.read_text().splitlines():
+                if line.lstrip().startswith("#"):
+                    continue
+                # Calls look like: save_config "KEY" "$value"
+                for match in re.finditer(r'\bsave_config\s+"([A-Za-z_][A-Za-z0-9_]*)"', line):
+                    used.add(match.group(1))
+        # Calls that pass the key some other way (unquoted or via a variable) would
+        # be missed above, so make sure we found every call site.
+        calls = sum(
+            len(re.findall(r'^\s*save_config\s', p.read_text(), re.M))
+            for p in (ROOT / "lib").glob("*.sh")
+        )
+        quoted = sum(
+            len(re.findall(r'^\s*save_config\s+"[A-Za-z_][A-Za-z0-9_]*"', p.read_text(), re.M))
+            for p in (ROOT / "lib").glob("*.sh")
+        )
+        self.assertEqual(calls, quoted, "a save_config call doesn't pass a quoted literal key")
         self.assertTrue(used, "found no save_config calls")
         self.assertEqual(used - allowed, set(), "save_config keys missing from CONFIG_KEYS")
 
