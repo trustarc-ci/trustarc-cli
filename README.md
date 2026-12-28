@@ -66,10 +66,10 @@ tag, then run it:
 ```bash
 # 1. Download (do not pipe straight into a shell)
 curl -fsSL -o install.sh \
-  https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/cli-2026.12.1/install.sh
+  https://raw.githubusercontent.com/trustarc-ci/trustarc-cli/cli-2026.12.2/install.sh
 
-# 2. Verify against the SHA-256 published on the release page for cli-2026.12.1
-#    https://github.com/trustarc-ci/trustarc-cli/releases/tag/cli-2026.12.1
+# 2. Verify against the SHA-256 published on the release page for cli-2026.12.2
+#    https://github.com/trustarc-ci/trustarc-cli/releases/tag/cli-2026.12.2
 shasum -a 256 install.sh      # macOS
 # sha256sum install.sh        # Linux
 
