@@ -124,6 +124,8 @@ save_config() {
     # The file holds the GitHub token, keep it owner-only.
     chmod 600 "$tmp" 2>/dev/null || true
     mv -f "$tmp" "$CONFIG_FILE"
+    # Older releases left a world-readable .bak copy (with the token) next to the config.
+    rm -f "${CONFIG_FILE}.bak" 2>/dev/null || true
 }
 
 # Load configuration.
